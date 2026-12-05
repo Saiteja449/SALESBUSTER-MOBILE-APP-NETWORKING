@@ -14,7 +14,6 @@ import {
   StatusBar,
   ScrollView,
   KeyboardAvoidingView,
-  ToastAndroid,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Text from '../../components/common/AppText';
@@ -38,14 +37,8 @@ import {
   TrashIcon,
 } from '../../icons/Icons';
 import { useAuth } from '../../context/AuthContext';
-import { eventService, appendWhatsAppWatermark } from '../../services/api/eventService';
-import {
-  getFriendlyErrorMessage,
-  populateWhatsAppMessage,
-  shortenUrl,
-  appendBusinessInfoLink,
-} from '../../utils/formatters';
-import { getFullMediaUrl } from '../../utils/constants';
+import { eventService } from '../../services/api/eventService';
+import { getFriendlyErrorMessage } from '../../utils/formatters';
 
 export const EventContactsScreen = ({ navigation, route }) => {
   const { token: ctxToken, user } = useAuth();
@@ -304,118 +297,26 @@ export const EventContactsScreen = ({ navigation, route }) => {
     Linking.openURL(`tel:${cleanNumber}`).catch(() => {});
   };
 
-  // WhatsApp contact
+  // WhatsApp contact (opens chat only, without pre-filled text or media)
   const handleWhatsApp = async (contact) => {
     if (!contact?.phone) return;
-    const contactEvent =
-      events.find((e) => String(e._id) === String(contact.eventId)) ||
-      events.find((e) => String(e._id) === String(selectedEventId));
-    const resolvedEventName =
-      contactEvent?.name ||
-      (contact.eventTitle && contact.eventTitle !== 'Furry Fest'
-        ? contact.eventTitle
-        : 'this contact category');
-    const contactAttachments = Array.isArray(contact.attachments) ? contact.attachments : [];
-    const eventAttachments = contactEvent?.attachments || [];
-
-    // Helper to check if an attachment is an image
-    const isImageAttachment = (att) => {
-      if (!att) return false;
-      if (att.isImage) return true;
-      const type = (att.type || att.mimeType || '').toLowerCase();
-      if (type.startsWith('image/')) return true;
-      const target = (att.name || att.fileName || att.uri || att.url || '').toLowerCase();
-      return /\.(jpg|jpeg|png|webp|gif|bmp)$/i.test(target);
-    };
-
-    // Attendee selfie from contact attachments: only selfie is sent as media!
-    const contactSelfie = contactAttachments.find(isImageAttachment);
-    const attachmentsToShare = contactSelfie ? [contactSelfie] : [];
-
-    // Event file from event: shared as sharable link in text form, NOT as media!
-    const eventAttachment = eventAttachments[0];
-    let sharableFileLink = '';
-    if (eventAttachment) {
-      const rawUrl = eventAttachment.url || eventAttachment.uri || '';
-      if (rawUrl) {
-        const fullUrl =
-          rawUrl.startsWith('http://') || rawUrl.startsWith('https://')
-            ? rawUrl
-            : getFullMediaUrl(rawUrl);
-        // Shorten link via in-house shortener (falls back gracefully to full URL)
-        sharableFileLink = await shortenUrl(fullUrl, token);
-      }
-    }
-
-    const senderName =
-      (user?.name && !user.name.startsWith('Guest_') ? user.name.trim() : '') ||
-      user?.name ||
-      '';
-    const senderCompany =
-      (user?.companyName && !user.companyName.includes("'s Workspace")
-        ? user.companyName.trim()
-        : '') ||
-      user?.companyName ||
-      '';
-
-    const template = (contactEvent?.whatsappTemplate || contactEvent?.description || '').trim();
-    const fallbackMsg = `Hi ${contact.name || 'there'}, thank you for connecting with us. We look forward to staying in touch!`;
-    const resolvedTemplate = template
-      ? populateWhatsAppMessage(template, {
-          contactName: contact.name,
-          contactCompany: contact.companyName,
-          eventName: resolvedEventName,
-          venue: contactEvent?.venue || contactEvent?.location || '',
-          yourName: senderName,
-          companyName: senderCompany,
-        })
-      : fallbackMsg;
-
-    let msg = contact.messageText
-      ? populateWhatsAppMessage(contact.messageText, {
-          contactName: contact.name,
-          contactCompany: contact.companyName,
-          eventName: resolvedEventName,
-          venue: contactEvent?.venue || contactEvent?.location || '',
-          yourName: senderName,
-          companyName: senderCompany,
-        })
-      : resolvedTemplate;
-    if (sharableFileLink) {
-      msg = appendBusinessInfoLink(msg, sharableFileLink, {
-        companyName: senderCompany,
-        fileName: eventAttachment?.name || '',
-      });
-    }
-    msg = appendWhatsAppWatermark(msg);
 
     try {
-      const shareResult = await eventService.shareEventFilesToWhatsApp(
-        contact.phone,
-        msg,
-        attachmentsToShare,
-        {
-          name: contact.name,
-          companyName: contact.companyName,
-          eventName: resolvedEventName,
-          sharableLink: sharableFileLink,
-        },
-      );
-      if (Platform.OS === 'android' && shareResult?.imageCopiedToClipboard) {
-        ToastAndroid.show(
-          'Photo copied to clipboard — paste from keyboard if needed',
-          ToastAndroid.LONG,
-        );
-      }
+      await eventService.openWhatsAppContact(contact.phone);
       if (contact.eventId && contact._id) {
-        await eventService.updateContactStatus(token, contact.eventId, contact._id, 'whatsapp_opened');
+        await eventService.updateContactStatus(
+          token,
+          contact.eventId,
+          contact._id,
+          'whatsapp_opened'
+        );
       }
     } catch (err) {
       Alert.alert(
-        'Unable to Share',
+        'Unable to Open WhatsApp',
         getFriendlyErrorMessage(
           err,
-          'Could not share contact category files to WhatsApp. Please verify your connection and try again.'
+          'Could not open WhatsApp for this contact. Please verify WhatsApp is installed and try again.'
         )
       );
     }

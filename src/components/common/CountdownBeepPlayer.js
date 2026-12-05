@@ -30,7 +30,7 @@ const CountdownBeepPlayer = ({ onFinished }) => {
 
   return (
     <Video
-      source={require('../../../assets/audio/censor_beep_1_second_louder.mp3')}
+      source={require('../../../assets/audio/u_edtmwfwu7c-beep-329314.mp3')}
       paused={false}
       repeat={false}
       volume={1}

@@ -549,6 +549,50 @@ export const eventService = {
   },
 
   /**
+   * Open native WhatsApp chat for a phone number without any pre-filled text or media.
+   */
+  async openWhatsAppContact(phone) {
+    if (!phone || !phone.trim()) {
+      throw new Error('Phone number is required to open WhatsApp.');
+    }
+
+    const cleanDigits = phone.replace(/\D/g, '');
+    if (!cleanDigits) {
+      throw new Error('Valid phone number is required to open WhatsApp.');
+    }
+    const intlPhone =
+      cleanDigits.length === 10 ? `91${cleanDigits}` : cleanDigits;
+
+    const directUrl = `whatsapp://send?phone=${intlPhone}`;
+    const webFallbackUrl = `https://wa.me/${intlPhone}`;
+
+    try {
+      const canOpen = await Linking.canOpenURL(directUrl);
+      if (canOpen) {
+        await Linking.openURL(directUrl);
+      } else {
+        await Linking.openURL(webFallbackUrl);
+      }
+      return { success: true, phone: intlPhone };
+    } catch (err) {
+      console.warn(
+        '[eventService] openWhatsAppContact Linking error, using fallback:',
+        err,
+      );
+      try {
+        await Linking.openURL(webFallbackUrl);
+        return { success: true, phone: intlPhone };
+      } catch (fallbackErr) {
+        Alert.alert(
+          'WhatsApp Not Installed',
+          'Could not launch WhatsApp. Please make sure WhatsApp is installed on your phone.',
+        );
+        throw fallbackErr;
+      }
+    }
+  },
+
+  /**
    * Open native WhatsApp directly on the mobile phone
    * Launches `whatsapp://send?phone=...&text=...` directly.
    * Does NOT touch SalesBuster CRM connected WhatsApp.

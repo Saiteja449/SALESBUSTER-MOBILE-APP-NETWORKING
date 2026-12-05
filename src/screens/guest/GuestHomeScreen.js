@@ -318,6 +318,7 @@ export const GuestHomeScreen = ({ navigation, isEmbedded = false }) => {
   };
   const audioCaptureInfoRef = useRef(null);
   const keepAudioForAnalysisRef = useRef(false);
+  const voiceSessionCancelledRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [isTourModalVisible, setIsTourModalVisible] = useState(false);
   const [isGuestHomeFocused, setIsGuestHomeFocused] = useState(
@@ -1259,6 +1260,7 @@ export const GuestHomeScreen = ({ navigation, isEmbedded = false }) => {
     }
 
     setVoiceRecordingSeconds(0);
+    voiceSessionCancelledRef.current = false;
     countdownBeepActiveRef.current = false;
     setIsCountdownBeepPlaying(false);
     setIsVoiceModalVisible(true);
@@ -1274,6 +1276,11 @@ export const GuestHomeScreen = ({ navigation, isEmbedded = false }) => {
 
     let count = 3;
     countdownTimerRef.current = setInterval(() => {
+      if (voiceSessionCancelledRef.current) {
+        clearInterval(countdownTimerRef.current);
+        countdownTimerRef.current = null;
+        return;
+      }
       count -= 1;
       if (count > 0) {
         setVoiceCountdown(count);
@@ -1298,6 +1305,9 @@ export const GuestHomeScreen = ({ navigation, isEmbedded = false }) => {
         isEventCapture: true,
         captureAudioFile: true,
       });
+      if (voiceSessionCancelledRef.current) {
+        liveVoiceRef.current?.stopVoiceSession?.().catch(() => {});
+      }
     } catch (err) {
       console.error('Error starting live voice session:', err);
       if (countdownTimerRef.current) {
@@ -1334,6 +1344,8 @@ export const GuestHomeScreen = ({ navigation, isEmbedded = false }) => {
 
   const handleCloseVoiceModal = async () => {
     if (isVoiceAnalysing) return; // Prevent aborting while analysis is active
+    voiceSessionCancelledRef.current = true;
+    keepAudioForAnalysisRef.current = false;
     finishCountdownBeep(false);
     if (countdownTimerRef.current) {
       clearInterval(countdownTimerRef.current);
@@ -1344,14 +1356,24 @@ export const GuestHomeScreen = ({ navigation, isEmbedded = false }) => {
       clearInterval(voiceTimerRef.current);
       voiceTimerRef.current = null;
     }
+    if (audioCaptureInfoRef.current?.filePath) {
+      GeminiVoiceAudioModule?.deleteCapturedAudioFile?.(
+        audioCaptureInfoRef.current.filePath,
+      ).catch(() => {});
+      audioCaptureInfoRef.current = null;
+    }
     orangeGlowAnim.setValue(0);
     setIsVoiceAnalysing(false);
     setAnalysisStep(1);
     updateAnalysisProgress(0, 0);
     setIsVoiceModalVisible(false);
-    if (isListening) {
-      await stopVoiceCapture(false);
+    setIsListening(false);
+    try {
+      await liveVoiceRef.current?.stopVoiceSession?.();
+    } catch (err) {
+      console.warn('Error cancelling voice session:', err);
     }
+    handleResetFields();
   };
 
   const handleTogglePauseVoice = () => {
@@ -3547,8 +3569,9 @@ export const GuestHomeScreen = ({ navigation, isEmbedded = false }) => {
                 style={styles.voiceModalCloseBtn}
                 onPress={handleCloseVoiceModal}
                 activeOpacity={0.7}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <XIcon size={14} color="#CBD5E1" />
+                <XIcon size={18} color="#FFFFFF" />
               </TouchableOpacity>
             )}
 
@@ -6183,10 +6206,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 14,
     right: 14,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#1E203B',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#2B2F55',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,

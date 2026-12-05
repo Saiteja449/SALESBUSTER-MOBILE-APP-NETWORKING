@@ -160,6 +160,7 @@ export default function SpeechRegistrationScreen({
   const voiceTimerRef = useRef(null);
   const audioCaptureInfoRef = useRef(null);
   const keepAudioForAnalysisRef = useRef(false);
+  const voiceSessionCancelledRef = useRef(false);
 
   // Animations matching GuestHomeScreen
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -422,6 +423,7 @@ export default function SpeechRegistrationScreen({
     }
 
     setVoiceRecordingSeconds(0);
+    voiceSessionCancelledRef.current = false;
     countdownBeepActiveRef.current = false;
     setIsCountdownBeepPlaying(false);
     setIsVoiceModalVisible(true);
@@ -440,6 +442,11 @@ export default function SpeechRegistrationScreen({
 
     let count = 3;
     countdownTimerRef.current = setInterval(() => {
+      if (voiceSessionCancelledRef.current) {
+        clearInterval(countdownTimerRef.current);
+        countdownTimerRef.current = null;
+        return;
+      }
       count -= 1;
       if (count > 0) {
         setVoiceCountdown(count);
@@ -462,6 +469,9 @@ export default function SpeechRegistrationScreen({
         isEventCapture: true,
         captureAudioFile: true,
       });
+      if (voiceSessionCancelledRef.current) {
+        liveVoiceRef.current?.stopVoiceSession?.().catch(() => {});
+      }
     } catch (err) {
       console.error('Error starting live voice session:', err);
       if (countdownTimerRef.current) {
@@ -588,6 +598,8 @@ export default function SpeechRegistrationScreen({
   // Close voice popup without finishing
   const handleCloseVoiceModal = async () => {
     if (isVoiceAnalysing) return;
+    voiceSessionCancelledRef.current = true;
+    keepAudioForAnalysisRef.current = false;
     finishCountdownBeep(false);
     if (countdownTimerRef.current) {
       clearInterval(countdownTimerRef.current);
@@ -609,10 +621,19 @@ export default function SpeechRegistrationScreen({
     setAnalysisStep(1);
     updateAnalysisProgress(0, 0);
     setIsVoiceModalVisible(false);
-    if (isListening) {
-      liveVoiceRef.current?.stopVoiceSession?.().catch(() => {});
-      setIsListening(false);
+    setIsListening(false);
+    try {
+      await liveVoiceRef.current?.stopVoiceSession?.();
+    } catch (err) {
+      console.warn('Error cancelling voice session:', err);
     }
+    setName('');
+    setCompanyName('');
+    setRole('');
+    setCity('');
+    setEmail('');
+    setErrorMessage('');
+    setIsProfileFormVisible(false);
   };
 
   const handleTogglePauseVoice = () => {
@@ -964,7 +985,7 @@ export default function SpeechRegistrationScreen({
               activeOpacity={0.7}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <XIcon size={16} color="#94A3B8" />
+              <XIcon size={18} color="#FFFFFF" />
             </TouchableOpacity>
 
             {/* Keep the analysis card as the only content during processing. */}
@@ -1866,10 +1887,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 14,
     right: 14,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#1E203B',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#2B2F55',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
